@@ -63,7 +63,7 @@ def measure_hull(contrast: FloatImage, blob: Mask, pixel_m: float) -> tuple[floa
     spans = np.ptp(centered @ axes, axis=0) + pixel_m
 
     sigma = SENTINEL1_RESOLUTION_M / 2.355
-    peak, edge = float(np.percentile(values, 90)), float(values.min())
+    peak, edge = float(np.percentile(values, 90)), float(np.min(values))
     blur = 2 * sigma * math.sqrt(2 * math.log(max(peak / max(edge, 1e-6), 1.0)))
     length, width = sorted((max(float(span) - blur, pixel_m / 2) for span in spans), reverse=True)
     return length, width

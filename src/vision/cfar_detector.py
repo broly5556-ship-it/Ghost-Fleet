@@ -83,15 +83,15 @@ class CfarDetector(Detector):
         peaks: list[float] = []
         for blob, (row, col) in self._blobs(contrast, sea, threshold):
             area = np.s_[row : row + blob.shape[0], col : col + blob.shape[1]]
-            strength = float((contrast[area] / threshold[area])[blob].max())
+            strength = float(np.max((contrast[area] / threshold[area])[blob]))
             if (
                 strength <= 1
                 or blob.sum() < self._min_pixels
-                or vh_contrast[area][blob].max() < self._min_vh_contrast
+                or np.max(vh_contrast[area][blob]) < self._min_vh_contrast
             ):
                 continue
             length, width = measure_hull(contrast[area], blob, chip.pixel_m)
-            peaks.append(float(contrast[area][blob].max()))
+            peaks.append(float(np.max(contrast[area][blob])))
             found.append(
                 RawDetection(
                     float(row), float(col),
