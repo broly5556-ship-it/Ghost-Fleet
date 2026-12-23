@@ -58,5 +58,5 @@ files = ["src"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["affine.*", "geopandas.*", "rasterio.*", "scipy.*", "shapely.*", "ultralytics.*"]
+module = ["affine.*", "cv2.*", "geopandas.*", "rasterio.*", "scipy.*", "shapely.*", "ultralytics.*"]
 ignore_missing_imports = true
