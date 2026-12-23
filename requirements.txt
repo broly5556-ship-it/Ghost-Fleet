@@ -112,3 +112,5 @@ urllib3==2.8.1
     # via
     #   requests
     #   types-requests
+zstandard==0.26.0
+    # via ghost-fleet (pyproject.toml)

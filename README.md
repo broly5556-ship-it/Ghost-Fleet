@@ -47,6 +47,7 @@ src/
   ingestion/
     ais_client.py           AISProvider, Global Fishing Watch, Spire
     sar_client.py           SARProvider, Sentinel Hub
+    open_ais.py             Free raw AIS from Denmark and the US
     mock_provider.py        Synthetic data, replay from disk
     http.py                 Retries and backoff
     errors.py
@@ -62,6 +63,8 @@ Copy `.env.example` to `.env` and fill in what you have. Git ignores `.env`.
 | Source | Gives | Limits |
 | --- | --- | --- |
 | [Sentinel Hub on Copernicus Data Space](https://dataspace.copernicus.eu/) | Sentinel-1 VV and VH at 10 m | Free account with a monthly quota |
+| [Danish Maritime Authority](https://www.dma.dk/safety-at-sea/navigational-information/ais-data) | Raw AIS in Danish waters, no key needed | From March 2024, about 3 days late, about 600 MB per day |
+| [NOAA Marine Cadastre](https://hub.marinecadastre.gov/pages/vesseltraffic) | Raw AIS in US coastal waters except Alaska, no key needed | From 2025, published months later, about 200 MB per day |
 | [Global Fishing Watch API](https://globalfishingwatch.org/our-apis/) | One AIS position per vessel per hour on a 0.01° grid (about 1.1 km) | No speed or course, about 96 hours late |
 | Spire Maritime (now Kpler) | Latest position of each vessel | Paid, being discontinued, no history |
 
@@ -71,21 +74,25 @@ from pathlib import Path
 
 from src.config import Settings
 from src.contracts import BoundingBox, TimeWindow
-from src.ingestion.ais_client import GlobalFishingWatchProvider
 from src.ingestion.mock_provider import ReplayAISProvider
+from src.ingestion.open_ais import DanishAISProvider
 from src.ingestion.sar_client import SentinelHubProvider
 
 settings = Settings.from_env()
-aoi = BoundingBox(west=-91.2, south=-1.5, east=-91.0, north=-1.3)
-dates = TimeWindow.around(datetime(2026, 3, 15, tzinfo=UTC), timedelta(days=7), timedelta(days=7))
+aoi = BoundingBox(west=11.4, south=56.0, east=11.8, north=56.2)  # Kattegat
+dates = TimeWindow.around(datetime(2026, 6, 10, tzinfo=UTC), timedelta(days=3), timedelta(days=3))
 
 sar = SentinelHubProvider.from_settings(settings, Path("data/scenes"))
-ais = ReplayAISProvider(Path("data/ais_gfw"), GlobalFishingWatchProvider.from_settings(settings))
+ais = ReplayAISProvider(Path("data/ais_dma"), DanishAISProvider(Path("data/ais_raw")))
 for scene in sar.fetch_scenes(aoi, dates):
     print(scene.t_sar, scene.orbit_direction, len(ais.fetch_for_scene(scene, aoi)), "AIS positions")
 ```
 
-Answers are stored on disk and reused, so repeating a run does not download them again.
+Answers are stored on disk and reused, so repeating a run does not download them again. The daily
+files in `data/ais_raw/` can be deleted once you are done with those dates.
+
+Danish and US AIS come from receivers on land. More than about 40 nautical miles from the coast,
+ships that are broadcasting normally may not be heard, so treat unmatched hulls there with care.
 
 ## Rules the code follows
 

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any
 
 import requests
+from requests.exceptions import ChunkedEncodingError
 
 from src.ingestion.errors import ProviderRequestError, ProviderResponseError
 from src.logging_setup import log_event
@@ -72,6 +75,45 @@ class HttpClient:
             )
             self._sleep(wait)
         raise AssertionError("unreachable")
+
+    def download(self, url: str, path: Path) -> None:
+        """Stream a large file to ``path``, resuming if the connection drops.
+
+        ``path`` only appears once the file is complete.
+        """
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_name(path.name + ".part")
+        partial.unlink(missing_ok=True)
+        for attempt in range(1, self._max_attempts + 1):
+            done = partial.stat().st_size if partial.exists() else 0
+            headers = {"Range": f"bytes={done}-"} if done else {}
+            try:
+                with (
+                    self.request("GET", url, headers=headers, stream=True) as response,
+                    # A server that ignores Range answers 200 with the whole file.
+                    partial.open("ab" if response.status_code == 206 else "wb") as file,
+                ):
+                    for block in response.iter_content(1 << 20):
+                        file.write(block)
+            except (requests.ConnectionError, requests.Timeout, ChunkedEncodingError) as error:
+                if attempt == self._max_attempts:
+                    partial.unlink(missing_ok=True)
+                    raise ProviderRequestError(
+                        f"download of {url} kept failing: {error}"
+                    ) from error
+                wait = self._backoff_s * 2 ** (attempt - 1)
+                log_event(
+                    logger,
+                    logging.WARNING,
+                    "download_resumed",
+                    url=url,
+                    attempt=attempt,
+                    wait_s=wait,
+                )
+                self._sleep(wait)
+            else:
+                os.replace(partial, path)
+                return
 
     def request_json(self, method: str, url: str, **kwargs: Any) -> dict[str, Any]:
         """Like :meth:`request`, for endpoints that answer with a JSON object."""
