@@ -9,7 +9,7 @@ import numpy as np
 import numpy.typing as npt
 from pyproj import Geod, Transformer
 
-from src.contracts import BoundingBox, LatLon, SARScene
+from src.contracts import BoundingBox, LatLon, OrbitDirection, SARScene
 
 WGS84 = Geod(ellps="WGS84")
 KNOT_MPS = 1852 / 3600
@@ -17,6 +17,11 @@ KNOT_MPS = 1852 / 3600
 SENTINEL1_SLANT_RANGE_M = 850_000.0
 """Typical mid-swath slant range for Sentinel-1 IW."""
 SENTINEL1_VELOCITY_MPS = 7_500.0
+SENTINEL1_INCIDENCE_DEG = 39.0
+"""Typical mid-swath incidence angle for Sentinel-1 IW, which spans 29 to 46 degrees."""
+_SENTINEL1_INCLINATION_DEG = 98.18
+_SENTINEL1_GROUND_SPEED_MPS = 6_770.0
+_EARTH_SPIN_MPS = 465.1
 
 FloatArray = npt.NDArray[np.float64]
 Affine6 = tuple[float, float, float, float, float, float]
@@ -127,3 +132,19 @@ def sar_azimuth_shift_m(
     away_mps = sog_knots * KNOT_MPS * math.cos(math.radians(cog_deg - look_deg))
     towards_mps = -away_mps * math.sin(math.radians(incidence_angle_deg))
     return slant_range_m / platform_velocity_mps * towards_mps
+
+
+def sentinel1_heading_deg(orbit: OrbitDirection, lat: float) -> float:
+    """Direction Sentinel-1 flies over the ground at a latitude, for scenes that don't record it.
+
+    Follows from the orbit's inclination and the Earth turning underneath.
+    """
+    cos_lat = math.cos(math.radians(lat))
+    sin_track = math.cos(math.radians(_SENTINEL1_INCLINATION_DEG)) / cos_lat
+    if abs(sin_track) >= 1:
+        raise ValueError(f"Sentinel-1 does not fly over latitude {lat}")
+    east = _SENTINEL1_GROUND_SPEED_MPS * sin_track - _EARTH_SPIN_MPS * cos_lat
+    north = _SENTINEL1_GROUND_SPEED_MPS * math.sqrt(1 - sin_track**2)
+    if orbit is OrbitDirection.DESCENDING:
+        north = -north
+    return math.degrees(math.atan2(east, north)) % 360

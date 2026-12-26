@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
-from src.contracts import AISRecord, BoundingBox, MatchCategory, MatchResult, TimeWindow
+from src.contracts import AISRecord, BoundingBox, MatchCategory, MatchResult, Reason, TimeWindow
 
 T = datetime(2026, 3, 15, 12, tzinfo=UTC)
 
@@ -42,8 +42,10 @@ def test_ais_record_is_strict(bad: dict[str, object]) -> None:
 def test_match_result_accepts_each_category() -> None:
     MatchResult(scene_id="s", category=MatchCategory.MATCHED_LEGAL, detection_id="d",
                 mmsi="200000001", distance_m=300, match_radius_m=500)  # fmt: skip
-    MatchResult(scene_id="s", category=MatchCategory.AIS_ONLY, mmsi="200000001")
-    MatchResult(scene_id="s", category=MatchCategory.INCONCLUSIVE, detection_id="d")
+    MatchResult(scene_id="s", category=MatchCategory.AIS_ONLY, mmsi="200000001",
+                reason=Reason.NOT_SEEN)  # fmt: skip
+    MatchResult(scene_id="s", category=MatchCategory.INCONCLUSIVE, detection_id="d",
+                reason=Reason.COASTAL)  # fmt: skip
     MatchResult(scene_id="s", category=MatchCategory.SUSPECTED_GHOST, detection_id="d",
                 ghost_risk_score=70, risk_factors={"confidence": 40, "length": 30})  # fmt: skip
     MatchResult(scene_id="s", category=MatchCategory.DARK_EVENT_CORROBORATED, detection_id="d",
@@ -63,7 +65,11 @@ def test_match_result_accepts_each_category() -> None:
         {"category": "SUSPECTED_GHOST", "detection_id": "d", "ghost_risk_score": 50,
          "risk_factors": {"length": 10}},
         {"category": "DARK_EVENT_CORROBORATED", "detection_id": "d", "ghost_risk_score": 0},
-        {"category": "AIS_ONLY", "detection_id": "d", "mmsi": "200000001"},
+        {"category": "AIS_ONLY", "detection_id": "d", "mmsi": "200000001", "reason": "NOT_SEEN"},
+        {"category": "AIS_ONLY", "mmsi": "200000001"},
+        {"category": "INCONCLUSIVE", "detection_id": "d"},
+        {"category": "SUSPECTED_GHOST", "detection_id": "d", "ghost_risk_score": 0,
+         "reason": "COASTAL"},
     ],
 )  # fmt: skip
 def test_contradictory_match_results_are_rejected(bad: dict[str, object]) -> None:

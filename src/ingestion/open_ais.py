@@ -18,6 +18,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
 
+import numpy as np
 import pandas as pd
 
 from src.contracts import BoundingBox, TimeWindow
@@ -33,6 +34,11 @@ from src.logging_setup import log_event
 logger = logging.getLogger(__name__)
 
 
+SHORE_BASED_SOURCES = frozenset({"dma", "noaa"})
+"""Sources that only hear ships within about ``SHORE_RECEPTION_M`` of the coast."""
+SHORE_RECEPTION_M = 74_000.0
+
+
 class DailyArchiveProvider(AISProvider):
     """Reads archives that publish one file per UTC day."""
 
@@ -41,6 +47,9 @@ class DailyArchiveProvider(AISProvider):
     COLUMNS: ClassVar[dict[str, str]]
     """Archive column name to ``AISRecord`` field."""
     _CHUNK_ROWS = 1_000_000
+    _MIN_OUTAGE_S = 900.0
+    _MIN_EXPECTED = 100.0
+    """Fewer missing positions than this could be chance in a quiet area."""
 
     def __init__(self, download_dir: Path, http: HttpClient | None = None) -> None:
         self._download_dir = download_dir
@@ -74,7 +83,28 @@ class DailyArchiveProvider(AISProvider):
         for column in ("vessel_type", "vessel_length_m"):
             by_ship = raw.groupby("mmsi")[column]
             raw[column] = by_ship.ffill().fillna(by_ship.bfill())
-        return normalize_ais(raw, self.name)
+        frame = normalize_ais(raw, self.name)
+        self._refuse_outages(frame["timestamp_utc"], window, days)
+        return frame
+
+    def _refuse_outages(self, heard: pd.Series[Any], window: TimeWindow, days: int) -> None:
+        """Raise if the archive went quiet in ``window`` while it is busy the rest of the time.
+
+        The US archive has such holes: on 25 March 2021 it has no ship near Los Angeles for more
+        than seven hours. Every ship in a radar image from then would look like a ghost.
+        """
+        inside = heard[heard.between(window.start, window.end)].sort_values()
+        edges = pd.DatetimeIndex([window.start, *inside, window.end])
+        quiet = (edges[1:] - edges[:-1]).total_seconds().to_numpy()
+        longest = int(np.argmax(quiet))
+        expected = len(heard) / (days * 86_400) * quiet[longest]
+        if expected >= self._MIN_EXPECTED and quiet[longest] >= self._MIN_OUTAGE_S:
+            raise DataUnavailableError(
+                f"{self.name} has a hole from {edges[longest]:%Y-%m-%d %H:%M} to "
+                f"{edges[longest + 1]:%H:%M} UTC: about {expected:.0f} positions are missing in "
+                "this area. Every ship would look like a ghost, so use another date or a window "
+                "that avoids it."
+            )
 
     def _day(self, day: date, bbox: BoundingBox) -> pd.DataFrame:
         path = self._download(day)
@@ -171,7 +201,7 @@ class DanishAISProvider(DailyArchiveProvider):
 
 
 class NoaaAISProvider(DailyArchiveProvider):
-    """NOAA Marine Cadastre archive: US coastal waters from 2025, thinned to one ping a minute.
+    """NOAA Marine Cadastre archive: US coastal waters from 2015, thinned to one ping a minute.
 
     Published in batches, months after the fact. Alaska is not included.
     """
@@ -196,7 +226,7 @@ class NoaaAISProvider(DailyArchiveProvider):
         "vessel_type": "vessel_type",
     }
     _ROOT = "https://noaaocm.blob.core.windows.net/ais/csv2"
-    _FIRST_YEAR = 2025
+    _FIRST_YEAR = 2015
 
     def url(self, day: date) -> str:
         if day.year < self._FIRST_YEAR:

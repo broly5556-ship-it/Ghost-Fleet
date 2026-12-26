@@ -7,7 +7,7 @@ flagged as a suspected ghost vessel.
 A flag is a lead, not proof. Small boats are often not required to carry AIS, and reception has
 gaps.
 
-**Status:** Phase 2 of 4. Data ingestion and ship detection work. Matching, the map and the CLI come
+**Status:** Phase 3 of 4. Data ingestion, ship detection and matching work. The map and the CLI come
 next.
 
 ## Set up
@@ -61,12 +61,18 @@ src/
     preprocess.py           Decibels, normalisation, speckle
     labelled_data.py        OSSDD training and test images
     benchmark.py            CFAR against YOLO on labelled images
+  matching/
+    interpolator.py         Where each AIS ship was at the moment of the image
+    matcher.py              Azimuth shift, match radius, one-to-one assignment
+    classifier.py           A verdict for every ship, and the risk score
+    zones.py                Protected areas and economic zones
+    structures.py           Oil platforms and other fixed objects
 notebooks/
   train_yolo_sar.ipynb      Trains the YOLO weights on a free Colab GPU
 tests/
 ```
 
-Later phases add `src/matching/`, `src/pipeline/`, `src/viz/` and `src/cli.py`.
+Phase 4 adds `src/pipeline/`, `src/viz/` and `src/cli.py`.
 
 ## Live data
 
@@ -76,7 +82,7 @@ Copy `.env.example` to `.env` and fill in what you have. Git ignores `.env`.
 | --- | --- | --- |
 | [Sentinel Hub on Copernicus Data Space](https://dataspace.copernicus.eu/) | Sentinel-1 VV and VH at 10 m | Free account with a monthly quota |
 | [Danish Maritime Authority](https://www.dma.dk/safety-at-sea/navigational-information/ais-data) | Raw AIS in Danish waters, no key needed | From March 2024, about 3 days late, about 600 MB per day |
-| [NOAA Marine Cadastre](https://hub.marinecadastre.gov/pages/vesseltraffic) | Raw AIS in US coastal waters except Alaska, no key needed | From 2025, published months later, about 200 MB per day |
+| [NOAA Marine Cadastre](https://hub.marinecadastre.gov/pages/vesseltraffic) | Raw AIS in US coastal waters except Alaska, no key needed | From 2015, published months later, about 200 MB per day |
 | [Global Fishing Watch API](https://globalfishingwatch.org/our-apis/) | One AIS position per vessel per hour on a 0.01° grid (about 1.1 km) | No speed or course, about 96 hours late |
 | Spire Maritime (now Kpler) | Latest position of each vessel | Paid, being discontinued, no history |
 
@@ -146,10 +152,62 @@ and use `YoloDetector(Path("models/best.pt"))` in place of `CfarDetector()`. Onl
 trust, because a `.pt` file can run code. Ultralytics is licensed AGPL-3.0, and the OSSDD labels are
 CC BY-NC-SA 4.0 (non-commercial).
 
+## Finding ghosts
+
+```python
+from datetime import timedelta
+from pathlib import Path
+
+from src.ingestion.mock_provider import ReplayAISProvider, generate_synthetic_dataset
+from src.matching.classifier import cross_reference
+from src.vision.cfar_detector import CfarDetector
+from src.vision.detector import detect_scene
+from src.vision.land_mask import LandMask
+
+data = generate_synthetic_dataset(Path("data/synthetic"))
+land = LandMask.for_scene(data.scene, [data.land_path])
+hulls = detect_scene(data.scene, CfarDetector(), land)
+# Several hours of AIS before the image, to notice ships that stopped broadcasting.
+ais = ReplayAISProvider(data.directory).fetch_for_scene(data.scene, lookback=timedelta(hours=11))
+for result in cross_reference(data.scene, hulls, ais, land):
+    print(
+        result.category, result.mmsi or result.dark_event_mmsi, result.reason, result.risk_factors
+    )
+```
+
+Every hull gets one verdict:
+
+| Verdict | Meaning |
+| --- | --- |
+| `MATCHED_LEGAL` | An AIS ship was where this hull is |
+| `SUSPECTED_GHOST` | Clearly a hull, in open water, and nothing on AIS can explain it |
+| `DARK_EVENT_CORROBORATED` | The same, and a ship that could have got here stopped broadcasting over an hour earlier |
+| `INCONCLUSIVE` | There may be a harmless explanation, given in `reason` |
+
+`AIS_ONLY` is for the reverse: a ship on AIS that radar did not show.
+
+**Score.** Suspects get 0 to 100 points, listed in `risk_factors`: confidence (25), length (20), went
+dark (20), distance from shore (15), inside a protected area (15), inside an economic zone (5). The
+score ranks what to look at first. It is not the chance that a ship is breaking the law.
+
+**Zones.** Pass `zones=Zones.from_files({ZoneKind.MPA: [...], ZoneKind.EEZ: [...]})` with polygon files,
+for example from [Protected Planet](https://www.protectedplanet.net/) and
+[Marine Regions](https://www.marineregions.org/downloads.php).
+
+**Platforms and wind farms.** They look like ships without AIS. Pass `structures=` with known positions
+(`structures_from_files`) or with whatever stays in one spot over three or more earlier images
+(`recurring_targets`). Without this they are reported as ghosts.
+
+**Tried on real data.** In a Sentinel-1 image of Los Angeles from 18 April 2021, 59 clear hulls were more
+than 1.5 km from the coast. 43 matched an AIS ship, 12 had a possible harmless explanation, and 4 were
+left as suspects. At least two of those four sit where the harbour's artificial islands are, so check
+suspects on a map first.
+
 ## Rules the code follows
 
 - A provider that cannot answer raises an error. It never returns an empty table, because "no AIS
   here" is exactly what makes a ship look like a ghost.
+- An AIS archive with a hole at the time of the image is refused for the same reason.
 - Distances are geodesic or in UTM metres, never in degrees.
 - All times are UTC. `t_SAR` is the midpoint of the acquisition.
 - Radar values are linear sigma0 with no speckle filter.
