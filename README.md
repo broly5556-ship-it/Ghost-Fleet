@@ -200,8 +200,8 @@ for example from [Protected Planet](https://www.protectedplanet.net/) and
 
 **Tried on real data.** In a Sentinel-1 image of Los Angeles from 18 April 2021, 59 clear hulls were more
 than 1.5 km from the coast. 43 matched an AIS ship, 12 had a possible harmless explanation, and 4 were
-left as suspects. At least two of those four sit where the harbour's artificial islands are, so check
-suspects on a map first.
+left as suspects. One of those four was within 65 m of the same spot in all three images, so it is
+probably moored there. The other three were there on that day only. What they are is not known.
 
 ## Rules the code follows
 
