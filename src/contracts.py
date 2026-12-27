@@ -45,9 +45,26 @@ class MatchCategory(StrEnum):
     SUSPECTED_GHOST = "SUSPECTED_GHOST"
     DARK_EVENT_CORROBORATED = "DARK_EVENT_CORROBORATED"
     AIS_ONLY = "AIS_ONLY"
-    """AIS track expected in the scene with no radar hull (too small, or a spoofed position)."""
+    """AIS track with no radar hull. ``Reason`` says whether radar should have seen it."""
     INCONCLUSIVE = "INCONCLUSIVE"
-    """Unmatched radar target that fails a ghost criterion, such as confidence or land mask."""
+    """Unmatched radar target that fails a ghost criterion. ``Reason`` says which."""
+
+
+class Reason(StrEnum):
+    """Why a target is INCONCLUSIVE or an AIS track is AIS_ONLY."""
+
+    COASTAL = "COASTAL"
+    """On land or inside the coastal buffer, where buildings and piers look like ships."""
+    LOW_CONFIDENCE = "LOW_CONFIDENCE"
+    FIXED_STRUCTURE = "FIXED_STRUCTURE"
+    """A known platform or turbine, or something that never moves between images."""
+    POSSIBLE_AIS_MATCH = "POSSIBLE_AIS_MATCH"
+    """An unpaired AIS ship with an uncertain position could have been here."""
+    BESIDE_MATCHED_SHIP = "BESIDE_MATCHED_SHIP"
+    """So close to a matched ship that it is probably a part or a reflection of it."""
+    OUTSIDE_IMAGE = "OUTSIDE_IMAGE"
+    NOT_SEEN = "NOT_SEEN"
+    """In open water inside the image, but no hull. Too small for radar, or a false position."""
 
 
 GHOST_CATEGORIES = frozenset({MatchCategory.SUSPECTED_GHOST, MatchCategory.DARK_EVENT_CORROBORATED})
@@ -228,6 +245,31 @@ class AISRecord(Contract):
     """The true time is within this many seconds of ``timestamp_utc``. Zero for raw pings."""
 
 
+class PositionMethod(StrEnum):
+    INTERPOLATED = "INTERPOLATED"
+    """Between a position before the radar pass and one after it."""
+    EXTRAPOLATED = "EXTRAPOLATED"
+    """Carried forward or back from the nearest position, using speed and course."""
+
+
+class AISPosition(Contract):
+    """Where one AIS ship was at ``t_SAR``."""
+
+    mmsi: Mmsi
+    lat: Latitude
+    lon: Longitude
+    sog_knots: float | None = Field(default=None, ge=0)
+    cog_deg: float | None = Field(default=None, ge=0, lt=360)
+    method: PositionMethod
+    ping_age_s: float = Field(ge=0)
+    """Time between ``t_SAR`` and the nearest AIS position."""
+    source_uncertainty_m: float = Field(default=0, ge=0)
+    """Error of the source itself, such as gridding. Zero for raw pings."""
+    vessel_length_m: float | None = Field(default=None, gt=0)
+    flag: str | None = None
+    vessel_type: str | None = None
+
+
 class MatchResult(Contract):
     """Verdict for one SAR detection, or for one AIS track that no detection explains."""
 
@@ -240,6 +282,7 @@ class MatchResult(Contract):
 
     ais_lat_at_t_sar: Latitude | None = None
     ais_lon_at_t_sar: Longitude | None = None
+    """True position. Radar draws a moving ship elsewhere, and ``distance_m`` allows for that."""
     distance_m: float | None = Field(default=None, ge=0)
     match_radius_m: float | None = Field(default=None, gt=0)
 
@@ -250,6 +293,9 @@ class MatchResult(Contract):
     ghost_risk_score: float | None = Field(default=None, ge=0, le=100)
     risk_factors: dict[str, float] = Field(default_factory=dict)
     """Points each factor contributed. They sum to ``ghost_risk_score``."""
+    zones: tuple[str, ...] = ()
+    """Protected areas and economic zones the target is in."""
+    reason: Reason | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -272,6 +318,11 @@ class MatchResult(Contract):
             raise ValueError(
                 "dark_event_mmsi and ais_gap_minutes belong to DARK_EVENT_CORROBORATED"
             )
+
+        if (category in {MatchCategory.INCONCLUSIVE, MatchCategory.AIS_ONLY}) != (
+            self.reason is not None
+        ):
+            raise ValueError("reason must be set for INCONCLUSIVE and AIS_ONLY, and only for them")
 
         if (category in GHOST_CATEGORIES) != (self.ghost_risk_score is not None):
             raise ValueError("ghost_risk_score must be set for ghost categories, and only for them")

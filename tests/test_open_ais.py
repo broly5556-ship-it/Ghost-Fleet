@@ -111,7 +111,7 @@ def test_file_addresses(tmp_path: Path) -> None:
     with pytest.raises(DataUnavailableError):
         dma.url(date(2024, 2, 29))
     with pytest.raises(DataUnavailableError):
-        noaa.url(date(2024, 12, 31))
+        noaa.url(date(2014, 12, 31))
 
 
 def test_silence_that_proves_nothing_is_an_error(tmp_path: Path) -> None:
@@ -132,6 +132,22 @@ def test_quiet_window_in_a_covered_area_is_an_empty_table(tmp_path: Path) -> Non
     _dma_zip(tmp_path / "aisdk-2026-06-10.zip", _dma_row("10/06/2026 03:00:00"))
     provider = DanishAISProvider(tmp_path, http=_offline())
     assert provider.fetch(BALTIC, _around(MIDNIGHT + timedelta(hours=12))).empty
+
+
+def test_a_hole_in_a_busy_archive_is_an_error(tmp_path: Path) -> None:
+    """The US archive has one near Los Angeles on 25 March 2021. It made 56 honest ships ghosts."""
+    minutes = [m for m in range(24 * 60) if not 11 * 60 + 45 <= m < 12 * 60 + 20]
+    rows = [
+        _dma_row(f"10/06/2026 {m // 60:02}:{m % 60:02}:{second:02}")
+        for m in minutes
+        for second in range(0, 60, 10)
+    ]
+    _dma_zip(tmp_path / "aisdk-2026-06-10.zip", *rows)
+    provider = DanishAISProvider(tmp_path, http=_offline())
+
+    with pytest.raises(DataUnavailableError, match="hole from 2026-06-10 11:44 to 12:20"):
+        provider.fetch(BALTIC, _around(MIDNIGHT + timedelta(hours=12)))
+    assert len(provider.fetch(BALTIC, _around(MIDNIGHT + timedelta(hours=9)))) > 100
 
 
 @pytest.mark.parametrize("content", [b"not a zip", None])
