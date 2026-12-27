@@ -76,6 +76,11 @@ class LandMask:
         )
         return cls(land, scene.crs, buffer_m)
 
+    @property
+    def geometry(self) -> BaseGeometry:
+        """The land itself, without the buffer, in ``crs``."""
+        return self._land
+
     def pixels(self, transform: Affine, shape: tuple[int, int]) -> Mask:
         """True where a pixel centre is on land. The coastal buffer is not included."""
         height, width = shape

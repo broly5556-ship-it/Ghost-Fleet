@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -59,6 +59,9 @@ class Zones:
                     Zone(kind, str(name), area) for name, area in zip(names, areas, strict=True)
                 ]
         return cls(zones)
+
+    def __iter__(self) -> Iterator[Zone]:
+        return iter(self._zones)
 
     def at(self, lat: float, lon: float) -> list[Zone]:
         found = self._tree.query(Point(lon, lat), predicate="intersects")

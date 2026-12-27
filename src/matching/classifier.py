@@ -164,7 +164,9 @@ def cross_reference(
     ]
     unseen = _unseen(scene, tracks, land)
     results = [*ghosts, *results, *inconclusive, *unseen]
-    _log_funnel(scene, detections, results)
+    log_event(
+        logger, logging.INFO, "ghost_funnel", scene=scene.scene_id, **funnel(detections, results)
+    )
     return results
 
 
@@ -344,20 +346,15 @@ def _unseen(
     return results
 
 
-def _log_funnel(
-    scene: SARScene, detections: SceneDetections, results: Sequence[MatchResult]
-) -> None:
+def funnel(detections: SceneDetections, results: Sequence[MatchResult]) -> dict[str, int]:
+    """How many targets are left after each step."""
     counts = Counter(result.category for result in results)
-    log_event(
-        logger,
-        logging.INFO,
-        "ghost_funnel",
-        scene=scene.scene_id,
-        raw=len(detections.ships) + len(detections.coastal),
-        after_land_mask=len(detections.ships),
-        matched=counts[MatchCategory.MATCHED_LEGAL],
-        inconclusive=counts[MatchCategory.INCONCLUSIVE],
-        ghosts=sum(counts[category] for category in GHOST_CATEGORIES),
-        dark_events=counts[MatchCategory.DARK_EVENT_CORROBORATED],
-        ais_only=counts[MatchCategory.AIS_ONLY],
-    )
+    return {
+        "raw": len(detections.ships) + len(detections.coastal),
+        "after_land_mask": len(detections.ships),
+        "matched": counts[MatchCategory.MATCHED_LEGAL],
+        "inconclusive": counts[MatchCategory.INCONCLUSIVE],
+        "ghosts": sum(counts[category] for category in GHOST_CATEGORIES),
+        "dark_events": counts[MatchCategory.DARK_EVENT_CORROBORATED],
+        "ais_only": counts[MatchCategory.AIS_ONLY],
+    }

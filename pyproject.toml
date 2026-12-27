@@ -9,24 +9,28 @@ description = "Finds vessels that appear on Sentinel-1 radar but not in AIS broa
 requires-python = ">=3.11"
 # Ranges live here; the exact tested versions are pinned in requirements.txt.
 dependencies = [
+    "folium>=0.20",
     "geopandas>=1.0",
     "numpy>=2.0",
     "pandas>=2.2",
+    "pyarrow>=18",
     "pycountry>=24.6",
     "pydantic>=2.7",
     "pyproj>=3.6",
     "python-dotenv>=1.0",
+    "pyyaml>=6.0",
     "rasterio>=1.3.10",
     "requests>=2.32",
     "scipy>=1.13",
     "shapely>=2.0",
+    "xyzservices>=2024.6",
     "zstandard>=0.23",
 ]
 
 [project.optional-dependencies]
 # AGPL-3.0. Only the YOLO detector needs these.
 yolo = ["torch>=2.4", "ultralytics>=8.4"]
-dev = ["mypy", "pandas-stubs", "pytest>=8", "ruff", "types-requests"]
+dev = ["mypy", "pandas-stubs", "pytest>=8", "ruff", "types-pyyaml", "types-requests"]
 
 [tool.setuptools.packages.find]
 include = ["src*"]
@@ -58,5 +62,5 @@ files = ["src"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["affine.*", "cv2.*", "geopandas.*", "rasterio.*", "scipy.*", "shapely.*", "ultralytics.*"]
+module = ["affine.*", "cv2.*", "geopandas.*", "rasterio.*", "scipy.*", "shapely.*", "ultralytics.*", "xyzservices.*"]
 ignore_missing_imports = true

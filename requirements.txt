@@ -10,6 +10,8 @@ attrs==26.1.0
     # via
     #   affine
     #   rasterio
+branca==0.8.2
+    # via folium
 certifi==2026.11.20
     # via
     #   pyogrio
@@ -29,14 +31,22 @@ cligj==0.7.2 ; python_full_version < '3.12'
     # via rasterio
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
+folium==1.0.0
+    # via ghost-fleet (pyproject.toml)
 geopandas==1.2.1
     # via ghost-fleet (pyproject.toml)
 idna==3.22
     # via requests
 iniconfig==2.3.1
     # via pytest
+jinja2==3.1.6
+    # via
+    #   branca
+    #   folium
 librt==0.17.0 ; platform_python_implementation != 'PyPy'
     # via mypy
+markupsafe==3.0.4
+    # via jinja2
 mypy==2.5.0
     # via ghost-fleet (pyproject.toml)
 mypy-extensions==1.2.0
@@ -46,6 +56,7 @@ mypy-extensions==1.2.0
 numpy==2.4.6 ; python_full_version < '3.12'
     # via
     #   ghost-fleet (pyproject.toml)
+    #   folium
     #   geopandas
     #   pandas
     #   pandas-stubs
@@ -56,6 +67,7 @@ numpy==2.4.6 ; python_full_version < '3.12'
 numpy==2.5.5 ; python_full_version >= '3.12'
     # via
     #   ghost-fleet (pyproject.toml)
+    #   folium
     #   geopandas
     #   pandas
     #   pandas-stubs
@@ -78,6 +90,8 @@ pathspec==1.1.1
     # via mypy
 pluggy==1.7.0
     # via pytest
+pyarrow==27.0.0
+    # via ghost-fleet (pyproject.toml)
 pycountry==26.2.16
     # via ghost-fleet (pyproject.toml)
 pydantic==2.14.4
@@ -104,12 +118,16 @@ python-dateutil==4.0.0
     # via pandas
 python-dotenv==1.2.4
     # via ghost-fleet (pyproject.toml)
+pyyaml==6.0.5
+    # via ghost-fleet (pyproject.toml)
 rasterio==1.4.4 ; python_full_version < '3.12'
     # via ghost-fleet (pyproject.toml)
 rasterio==1.5.2 ; python_full_version >= '3.12'
     # via ghost-fleet (pyproject.toml)
 requests==2.34.2
-    # via ghost-fleet (pyproject.toml)
+    # via
+    #   ghost-fleet (pyproject.toml)
+    #   folium
 ruff==0.17.8
     # via ghost-fleet (pyproject.toml)
 scipy==1.17.1 ; python_full_version < '3.12'
@@ -120,6 +138,8 @@ shapely==2.2.0
     # via
     #   ghost-fleet (pyproject.toml)
     #   geopandas
+types-pyyaml==6.0.12.20261226
+    # via ghost-fleet (pyproject.toml)
 types-requests==2.33.0.20261030
     # via ghost-fleet (pyproject.toml)
 typing-extensions==4.16.0
@@ -138,5 +158,9 @@ urllib3==2.8.1
     # via
     #   requests
     #   types-requests
+xyzservices==2026.9.1
+    # via
+    #   ghost-fleet (pyproject.toml)
+    #   folium
 zstandard==0.26.0
     # via ghost-fleet (pyproject.toml)

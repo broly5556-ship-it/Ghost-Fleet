@@ -23,4 +23,4 @@ jobs:
       - run: ruff format --check .
       - run: mypy
       - run: python -m pytest
-      - run: python -m src.ingestion.mock_provider
+      - run: python -m src.cli demo
