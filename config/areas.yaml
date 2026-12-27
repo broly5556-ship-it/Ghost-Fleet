@@ -1,0 +1,30 @@
+# Areas that can be used by name: python -m src.cli run --area galapagos --from ... --to ...
+#
+# bbox         west, south, east, north in degrees. About 1 x 1 degree is a good size.
+# ais          where ship positions come from: gfw, noaa, dma or spire
+# mpa, eez     files with protected areas and economic zones (optional)
+# structures   files with platforms, wind turbines and other fixed objects (optional)
+# coastline    land polygons (optional). Without them, Natural Earth is downloaded.
+#
+# File paths are relative to this file. A JSON file with the same contents works too.
+
+galapagos:
+  description: South-west Galapagos, inside the marine reserve
+  bbox: [-91.5, -1.5, -90.5, -0.5]
+  ais: gfw
+  mpa: [zones/galapagos_marine_reserve.geojson]
+
+south-atlantic-squid:
+  description: Squid grounds along the edge of Argentina's economic zone ("mile 201")
+  bbox: [-61.5, -46.5, -60.3, -45.5]
+  ais: gfw
+
+los-angeles:
+  description: Approaches to Los Angeles and Long Beach. Free AIS, no key needed
+  bbox: [-118.7, 33.3, -117.9, 33.8]
+  ais: noaa
+
+kattegat:
+  description: Sea between Denmark and Sweden. Free AIS, no key needed
+  bbox: [11.2, 56.2, 12.2, 56.9]
+  ais: dma
